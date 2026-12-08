@@ -340,11 +340,13 @@ async function bekleyenOnaylariYukle() {
   const talepIdler = talepler.map((t) => t.id);
   const { data: onaylar } = await sb.from("degisiklik_onaylari").select("talep_id, onaylayan").in("talep_id", talepIdler);
 
+  const ALAN_ETIKETLERI = { kademe: "Kademe", il: "İl", telefon: "Telefon", iletisim_email: "E-posta", adres: "Adres" };
+
   el("onayListesi").innerHTML = talepler.map((t) => {
     const buTalepOnaylari = (onaylar || []).filter((o) => o.talep_id === t.id);
     const benOnayladimMi = buTalepOnaylari.some((o) => o.onaylayan === user.id);
     const sayi = buTalepOnaylari.length;
-    const alanEtiket = t.alan === "kademe" ? "Kademe" : "İl";
+    const alanEtiket = ALAN_ETIKETLERI[t.alan] || t.alan;
     return `
       <div class="onay-karti">
         <div>

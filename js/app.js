@@ -16,7 +16,7 @@ const el = (id) => document.getElementById(id);
 const goster = (id, evet) => { el(id).hidden = !evet; };
 
 const KADEMELER = ["ADAY", "İL", "ULUSAL", "ULUSLARARASI"];
-const SEKMELER = ["liste", "aday", "terfi", "yarisma", "onay", "istatistik", "aktarim"];
+const SEKMELER = ["liste", "aday", "terfi", "yarisma", "onay", "istatistik", "aktarim", "kademeListesi", "sifreTalep"];
 
 let tumHakemler = [];
 let seciliHakem = null;
@@ -44,7 +44,7 @@ function ekranGoster(ad) {
 async function mhkMi() {
   const { data: { user } } = await sb.auth.getUser();
   const rol = user?.app_metadata?.rol;
-  if (rol !== "mhk") {
+  if (rol !== "mhk" && rol !== "admin") {
     el("girisHata").textContent = "Bu hesap MHK yetkisine sahip değil.";
     el("girisHata").hidden = false;
     await sb.auth.signOut();
@@ -55,6 +55,7 @@ async function mhkMi() {
   await listeYukle();
   await yarismalarYukle();
   await onaySayisiniGetir();
+  await sifreTalepSayisiniGetir();
   sekmeGoster("liste");
 }
 
@@ -71,6 +72,8 @@ function sekmeGoster(ad) {
   if (ad === "terfi") terfiTablosuCiz();
   if (ad === "onay") bekleyenOnaylariYukle();
   if (ad === "istatistik") istatistikSayfasiYukle();
+  if (ad === "kademeListesi") kademeListesiCiz();
+  if (ad === "sifreTalep") sifreTalepleriYukle();
 }
 
 document.querySelectorAll(".sekme-btn").forEach((b) => {
@@ -412,6 +415,8 @@ async function karneGoster(hakemId, adSoyad) {
   el("detayKimlikKaydetDurum").textContent = "";
 
   await vizeAidatYukle(hakemId);
+  detayTerfiListesiCiz(seciliHakem);
+  await detayGorevGecmisiYukle(hakemId);
 
   const { data, error } = await sb
     .from("hakem_puanlari")
@@ -435,6 +440,123 @@ async function karneGoster(hakemId, adSoyad) {
     </tr>
   `).join("");
 }
+
+function detayTerfiListesiCiz(hakem) {
+  const ul = el("detayTerfiListesi");
+  if (!hakem) { ul.innerHTML = ""; return; }
+  const asamalar = [
+    { etiket: "Aday", tarih: hakem.tarih_aday },
+    { etiket: "İl", tarih: hakem.tarih_il },
+    { etiket: "Ulusal", tarih: hakem.tarih_ulusal },
+    { etiket: "Uluslararası", tarih: hakem.tarih_uluslararasi },
+  ].filter((a) => a.tarih);
+
+  if (asamalar.length === 0) {
+    ul.innerHTML = `<li class="muted">Henüz terfi kaydı yok.</li>`;
+    return;
+  }
+  asamalar.sort((a, b) => new Date(a.tarih) - new Date(b.tarih));
+  ul.innerHTML = asamalar.map((a) => `<li><strong>${kacir(a.etiket)}</strong> — ${kacir(a.tarih)}</li>`).join("");
+}
+
+async function detayGorevGecmisiYukle(hakemId) {
+  const { data, error } = await sb
+    .from("gorevlendirmeler")
+    .select("yarismalar(ad, tarih, yer)")
+    .eq("hakem_id", hakemId);
+
+  const tbody = el("detayGorevTbody");
+  if (error || !data || data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="3" class="muted">Görevlendirme kaydı yok.</td></tr>`;
+    return;
+  }
+  const satirlar = data.map((g) => g.yarismalar).filter(Boolean)
+    .sort((a, b) => new Date(b.tarih || 0) - new Date(a.tarih || 0));
+  tbody.innerHTML = satirlar.map((y) => `
+    <tr><td>${kacir(y.ad)}</td><td>${kacir(y.tarih)}</td><td>${kacir(y.yer)}</td></tr>
+  `).join("");
+}
+
+// ---- KADEME LİSTESİ ----
+
+function kademeListesiCiz() {
+  const kapsayici = el("kademeListesiIcerik");
+  kapsayici.innerHTML = KADEMELER.map((k) => {
+    const liste = tumHakemler
+      .filter((h) => h.kademe === k)
+      .sort((a, b) => (a.ad_soyad || "").localeCompare(b.ad_soyad || "", "tr"));
+    const satirlar = liste.length
+      ? liste.map((h) => `<li>${kacir(h.ad_soyad)} <span class="muted">(${h.sicil_no})</span></li>`).join("")
+      : `<li class="muted">Kayıt yok.</li>`;
+    return `
+      <div class="kademe-liste-sutun">
+        <h3>${kacir(k)} <span class="muted">(${liste.length})</span></h3>
+        <ul>${satirlar}</ul>
+      </div>
+    `;
+  }).join("");
+}
+
+// ---- ŞİFRE TALEPLERİ ----
+
+async function sifreTalepSayisiniGetir() {
+  const { count } = await sb
+    .from("sifre_talepleri")
+    .select("id", { count: "exact", head: true })
+    .eq("durum", "bekliyor");
+  const rozet = el("sifreTalepSayisiRozet");
+  rozet.textContent = count || 0;
+  rozet.hidden = !count;
+}
+
+async function sifreTalepleriYukle() {
+  goster("sifreTalepYukleniyor", true);
+  el("sifreTalepListesi").innerHTML = "";
+
+  const { data: talepler, error } = await sb
+    .from("sifre_talepleri")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  goster("sifreTalepYukleniyor", false);
+  if (error) {
+    el("sifreTalepListesi").innerHTML = `<p class="hata">Yüklenemedi: ${kacir(error.message)}</p>`;
+    return;
+  }
+  if (!talepler || talepler.length === 0) {
+    el("sifreTalepListesi").innerHTML = `<p class="muted">Talep yok.</p>`;
+    return;
+  }
+
+  el("sifreTalepListesi").innerHTML = talepler.map((t) => `
+    <div class="sifre-talep-karti">
+      <div>
+        <strong>${kacir(t.ad_soyad)}</strong>
+        ${t.sicil_no ? ` — sicil ${kacir(t.sicil_no)}` : ""}
+        ${t.giris_email ? ` — ${kacir(t.giris_email)}` : ""}
+        ${t.telefon ? ` — ${kacir(t.telefon)}` : ""}
+        ${t.not_ ? `<div class="muted">Not: ${kacir(t.not_)}</div>` : ""}
+        <div class="muted">${kacir(new Date(t.created_at).toLocaleString("tr-TR"))} ${t.durum === "tamamlandi" ? "· Tamamlandı ✓" : ""}</div>
+      </div>
+      ${t.durum === "bekliyor"
+        ? `<button type="button" class="btn btn-secondary btn-mini tamamlandi-btn" data-id="${t.id}">Tamamlandı olarak işaretle</button>`
+        : ""}
+    </div>
+  `).join("");
+
+  await sifreTalepSayisiniGetir();
+}
+
+el("sifreTalepListesi").addEventListener("click", async (e) => {
+  const btn = e.target.closest(".tamamlandi-btn");
+  if (!btn) return;
+  btn.disabled = true;
+  const { error } = await sb.from("sifre_talepleri")
+    .update({ durum: "tamamlandi", tamamlanma_tarihi: new Date().toISOString() })
+    .eq("id", btn.dataset.id);
+  if (error) { alert("İşlenemedi: " + error.message); btn.disabled = false; return; }
+  await sifreTalepleriYukle();
+});
 
 el("karneKapat").addEventListener("click", () => { goster("karneKart", false); seciliHakem = null; });
 

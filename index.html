@@ -48,6 +48,8 @@
       <button type="button" class="sekme-btn" data-sekme="onay">Bekleyen Onaylar <span id="onaySayisiRozet" class="rozet-sayi" hidden>0</span></button>
       <button type="button" class="sekme-btn" data-sekme="istatistik">İstatistikler</button>
       <button type="button" class="sekme-btn" data-sekme="aktarim">Toplu Aktarım</button>
+      <button type="button" class="sekme-btn" data-sekme="kademeListesi">Kademe Listesi</button>
+      <button type="button" class="sekme-btn" data-sekme="sifreTalep">Şifre Talepleri <span id="sifreTalepSayisiRozet" class="rozet-sayi" hidden>0</span></button>
     </nav>
 
     <!-- HAKEM LİSTESİ -->
@@ -135,6 +137,21 @@
           <div class="yil-ekle">
             <input id="aidatYeniYil" type="number" placeholder="Yıl" min="2000" max="2100">
             <button id="aidatEkleBtn" type="button" class="btn btn-secondary btn-mini">Yıl ekle</button>
+          </div>
+        </div>
+
+        <div class="detay-blok">
+          <h3>Terfi geçmişi</h3>
+          <ul id="detayTerfiListesi" class="ist-liste"></ul>
+        </div>
+
+        <div class="detay-blok">
+          <h3>Görevlendirme geçmişi</h3>
+          <div class="tablo-scroll">
+            <table class="tablo">
+              <thead><tr><th>Yarışma</th><th>Tarih</th><th>Yer</th></tr></thead>
+              <tbody id="detayGorevTbody"></tbody>
+            </table>
           </div>
         </div>
 
@@ -309,6 +326,26 @@
           </div>
           <div id="gorevAktarimDurum" class="muted"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- KADEME LİSTESİ -->
+    <div data-sekme-icerik="kademeListesi" hidden>
+      <div class="card">
+        <h1>Kademe Listesi</h1>
+        <p class="muted">Tüm hakemler, kademelerine göre gruplanmış halde.</p>
+        <div id="kademeListesiIcerik" class="kademe-liste-izgara"></div>
+      </div>
+    </div>
+
+    <!-- ŞİFRE TALEPLERİ -->
+    <div data-sekme-icerik="sifreTalep" hidden>
+      <div class="card">
+        <h1>Şifre Talepleri</h1>
+        <p class="muted">Hakemler, giriş yapamadıklarında bu listeye bir talep bırakabilir. Yeni şifreyi
+           <code>scripts/reset_mhk_password.py --email &lt;giris_email&gt;</code> ile oluşturup kendilerine iletin, sonra "Tamamlandı" olarak işaretleyin.</p>
+        <div id="sifreTalepYukleniyor" class="muted">Yükleniyor…</div>
+        <div id="sifreTalepListesi"></div>
       </div>
     </div>
 

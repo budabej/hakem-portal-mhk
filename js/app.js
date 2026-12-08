@@ -604,6 +604,66 @@ function hakemIstatistik(hakemId) {
   return { buYil: a.buYil + b.buYil, sonTarih };
 }
 
+let gorevSiralama = { alan: "sicil_no", yon: 1 };
+
+function gorevMevcutIsaretliSeti() {
+  const set = new Set();
+  document.querySelectorAll(".gorev-check").forEach((c) => { if (c.checked) set.add(c.dataset.id); });
+  return set;
+}
+
+function gorevSatirlariniCiz(isaretliSet) {
+  const satirlar = tumHakemler.map((h) => {
+    const ist = hakemIstatistik(h.id);
+    return { hakem: h, gorevli: isaretliSet.has(h.id), buYil: ist.buYil, sonTarih: ist.sonTarih };
+  });
+
+  const { alan, yon } = gorevSiralama;
+  satirlar.sort((a, b) => {
+    let av, bv;
+    switch (alan) {
+      case "gorevli": av = a.gorevli ? 1 : 0; bv = b.gorevli ? 1 : 0; break;
+      case "ad_soyad": av = (a.hakem.ad_soyad || "").toLocaleLowerCase("tr"); bv = (b.hakem.ad_soyad || "").toLocaleLowerCase("tr"); break;
+      case "kademe": av = a.hakem.kademe || ""; bv = b.hakem.kademe || ""; break;
+      case "bu_yil": av = a.buYil; bv = b.buYil; break;
+      case "son_tarih": av = a.sonTarih || ""; bv = b.sonTarih || ""; break;
+      default: av = a.hakem.sicil_no; bv = b.hakem.sicil_no;
+    }
+    if (av < bv) return -1 * yon;
+    if (av > bv) return 1 * yon;
+    return a.hakem.sicil_no - b.hakem.sicil_no;
+  });
+
+  const tbody = el("gorevTbody");
+  tbody.innerHTML = satirlar.map(({ hakem: h, gorevli, buYil, sonTarih }) => `
+    <tr>
+      <td><input type="checkbox" class="gorev-check" data-id="${h.id}" ${gorevli ? "checked" : ""}></td>
+      <td>${h.sicil_no}</td>
+      <td>${kacir(h.ad_soyad)}</td>
+      <td>${kacir(h.kademe)}</td>
+      <td>${buYil}</td>
+      <td>${sonTarih || "—"}</td>
+    </tr>
+  `).join("");
+
+  document.querySelectorAll("#gorevTablo th[data-sirala]").forEach((th) => {
+    th.querySelectorAll(".sirala-ok").forEach((o) => o.remove());
+    if (th.dataset.sirala === gorevSiralama.alan) {
+      th.insertAdjacentHTML("beforeend", `<span class="sirala-ok">${gorevSiralama.yon === 1 ? " ▲" : " ▼"}</span>`);
+    }
+  });
+}
+
+el("gorevTablo").querySelector("thead").addEventListener("click", (e) => {
+  const th = e.target.closest("th[data-sirala]");
+  if (!th) return;
+  const isaretliSet = gorevMevcutIsaretliSeti();
+  const alan = th.dataset.sirala;
+  if (gorevSiralama.alan === alan) gorevSiralama.yon *= -1;
+  else { gorevSiralama.alan = alan; gorevSiralama.yon = 1; }
+  gorevSatirlariniCiz(isaretliSet);
+});
+
 async function gorevPaneliYukle(yarismaId) {
   goster("gorevYukleniyor", true);
   goster("gorevTablo", false);
@@ -614,21 +674,7 @@ async function gorevPaneliYukle(yarismaId) {
   const { data: mevcut } = await sb.from("gorevlendirmeler").select("hakem_id").eq("yarisma_id", yarismaId);
   seciliGorevliler = new Set((mevcut || []).map((g) => g.hakem_id));
 
-  const tbody = el("gorevTbody");
-  tbody.innerHTML = tumHakemler.map((h) => {
-    const ist = hakemIstatistik(h.id);
-    const checked = seciliGorevliler.has(h.id) ? "checked" : "";
-    return `
-      <tr>
-        <td><input type="checkbox" class="gorev-check" data-id="${h.id}" ${checked}></td>
-        <td>${h.sicil_no}</td>
-        <td>${kacir(h.ad_soyad)}</td>
-        <td>${kacir(h.kademe)}</td>
-        <td>${ist.buYil}</td>
-        <td>${ist.sonTarih || "—"}</td>
-      </tr>
-    `;
-  }).join("");
+  gorevSatirlariniCiz(seciliGorevliler);
 
   goster("gorevYukleniyor", false);
   goster("gorevTablo", true);

@@ -946,6 +946,94 @@ el("puanIceAktarBtn").addEventListener("click", async () => {
   yillikIstatistikCache = null;
 });
 
+el("gorevSablonBtn").addEventListener("click", () => {
+  const ornekSicil = tumHakemler[0]?.sicil_no || 1000;
+  satirlariIndir([{
+    sicil_no: ornekSicil, yarisma_adi: "Örnek Yarışma 2025", yarisma_tarihi: "2025-05-10", yarisma_yeri: "Ankara",
+  }], "gorevlendirme_sablon.xlsx");
+});
+
+el("gorevDisaAktarBtn").addEventListener("click", async () => {
+  const durum = el("gorevAktarimDurum");
+  durum.textContent = "Hazırlanıyor…";
+  const { data, error } = await sb
+    .from("gorevlendirmeler")
+    .select("hakemler(sicil_no, ad_soyad), yarismalar(ad, tarih, yer)")
+    .order("id");
+  if (error) { durum.textContent = "Hata: " + error.message; return; }
+
+  const satirlar = (data || []).map((g) => ({
+    sicil_no: g.hakemler?.sicil_no,
+    ad_soyad: g.hakemler?.ad_soyad,
+    yarisma_adi: g.yarismalar?.ad,
+    yarisma_tarihi: g.yarismalar?.tarih,
+    yarisma_yeri: g.yarismalar?.yer,
+  }));
+  satirlariIndir(satirlar, "yarisma_gorevlendirmeleri.xlsx");
+  durum.textContent = `${satirlar.length} görevlendirme indirildi.`;
+});
+
+el("gorevIceAktarBtn").addEventListener("click", async () => {
+  const dosya = el("gorevIceAktarDosya").files[0];
+  if (!dosya) { alert("Önce bir dosya seçin."); return; }
+  const durum = el("gorevAktarimDurum");
+  durum.textContent = "Okunuyor…";
+
+  let satirlar;
+  try { satirlar = await dosyadanSatirlarOku(dosya); }
+  catch (err) { durum.textContent = "Dosya okunamadı: " + err.message; return; }
+
+  durum.textContent = "Mevcut yarışmalarla karşılaştırılıyor…";
+  const { data: mevcutYarismalar, error: yarismaHata } = await sb.from("yarismalar").select("id, ad, tarih, yer");
+  if (yarismaHata) { durum.textContent = "Hata: " + yarismaHata.message; return; }
+
+  const yarismaAnahtari = (ad, tarih) => `${(ad || "").trim().toLowerCase()}|${tarih || ""}`;
+  const yarismaMap = new Map((mevcutYarismalar || []).map((y) => [yarismaAnahtari(y.ad, y.tarih), y]));
+
+  let eslesmeyenHakem = 0, hatali = 0, eklenenGorev = 0, atlananGorev = 0, yeniYarisma = 0;
+  const hataMesajlari = [];
+
+  for (const satir of satirlar) {
+    const sicilNo = parseInt(satir.sicil_no, 10);
+    const hakem = tumHakemler.find((h) => h.sicil_no === sicilNo);
+    if (!hakem) { eslesmeyenHakem++; continue; }
+
+    const ad = satir.yarisma_adi ? String(satir.yarisma_adi).trim() : "";
+    if (!ad) { hatali++; hataMesajlari.push(`Sicil ${sicilNo}: yarışma adı boş.`); continue; }
+
+    let tarih = satir.yarisma_tarihi;
+    if (tarih instanceof Date) tarih = tarih.toISOString().slice(0, 10);
+    else if (tarih) tarih = String(tarih).trim();
+    else tarih = null;
+
+    const yer = satir.yarisma_yeri ? String(satir.yarisma_yeri).trim() : null;
+    const anahtar = yarismaAnahtari(ad, tarih);
+
+    let yarisma = yarismaMap.get(anahtar);
+    if (!yarisma) {
+      const { data: yeni, error: yarismaEklemeHata } = await sb.from("yarismalar")
+        .insert({ ad, tarih, yer }).select().single();
+      if (yarismaEklemeHata) { hatali++; hataMesajlari.push(`${ad}: ${yarismaEklemeHata.message}`); continue; }
+      yarisma = yeni;
+      yarismaMap.set(anahtar, yarisma);
+      yeniYarisma++;
+    }
+
+    const { error: gorevHata, data: gorevSonuc } = await sb.from("gorevlendirmeler")
+      .upsert({ yarisma_id: yarisma.id, hakem_id: hakem.id }, { onConflict: "yarisma_id,hakem_id", ignoreDuplicates: true })
+      .select();
+    if (gorevHata) { hatali++; hataMesajlari.push(`Sicil ${sicilNo} / ${ad}: ${gorevHata.message}`); continue; }
+    if (gorevSonuc && gorevSonuc.length > 0) eklenenGorev++; else atlananGorev++;
+  }
+
+  durum.innerHTML = `
+    ${yeniYarisma} yeni yarışma oluşturuldu, ${eklenenGorev} görevlendirme eklendi, ${atlananGorev} zaten vardı (atlandı),
+    ${eslesmeyenHakem} sicil no eşleşmedi, ${hatali} hata.
+    ${hataMesajlari.length ? "<br>" + hataMesajlari.slice(0, 10).map(kacir).join("<br>") : ""}
+  `;
+  el("gorevIceAktarDosya").value = "";
+});
+
 // ---- GİRİŞ / ÇIKIŞ ----
 
 el("girisForm").addEventListener("submit", async (e) => {

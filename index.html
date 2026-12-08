@@ -292,6 +292,23 @@
           </div>
           <div id="puanAktarimDurum" class="muted"></div>
         </div>
+
+        <div class="detay-blok">
+          <h3>Yarışma görevlendirmeleri</h3>
+          <p class="muted">
+            Sütunlar: <code>sicil_no, yarisma_adi, yarisma_tarihi (YYYY-AA-GG), yarisma_yeri</code>.
+            Ayni isim+tarihte bir yarışma yoksa otomatik oluşturulur; hakem o yarışmaya zaten görevliyse tekrar eklenmez.
+          </p>
+          <div class="aktarim-satir">
+            <button id="gorevSablonBtn" type="button" class="btn btn-ghost btn-mini">Şablon indir</button>
+            <button id="gorevDisaAktarBtn" type="button" class="btn btn-secondary btn-mini">Mevcut verileri dışa aktar</button>
+          </div>
+          <div class="aktarim-satir">
+            <input id="gorevIceAktarDosya" type="file" accept=".xlsx,.xls,.csv">
+            <button id="gorevIceAktarBtn" type="button" class="btn btn-primary btn-mini">İçe aktar</button>
+          </div>
+          <div id="gorevAktarimDurum" class="muted"></div>
+        </div>
       </div>
     </div>
 

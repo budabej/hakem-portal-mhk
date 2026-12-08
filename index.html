@@ -176,7 +176,7 @@
         <p class="muted">Sadece "ADAY" kademesindeki hakemler listelenir. Yeni kademe seçip "Talep oluştur" ile terfi başlatın — 3 farklı MHK üyesi onayladığında uygulanır.</p>
         <div class="tablo-scroll">
           <table id="adayTablo" class="tablo">
-            <thead><tr><th>Sicil</th><th>Ad soyad</th><th>İl</th><th>Yeni kademe</th><th>Terfi tarihi</th><th></th></tr></thead>
+            <thead><tr><th>Sicil</th><th>Ad soyad</th><th>İl</th><th>Aday tarihi</th><th>İl tarihi</th><th>Ulusal tarihi</th><th>Uluslararası tarihi</th><th>Yeni kademe</th><th>Terfi tarihi</th><th></th></tr></thead>
             <tbody id="adayTbody"></tbody>
           </table>
         </div>
@@ -190,9 +190,26 @@
         <p class="muted">Tüm hakemler için kademe değişikliği (terfi/tenzil) talebi oluşturun. Her talep 3 farklı MHK üyesinin onayından sonra uygulanır ve ilgili terfi tarihi otomatik kaydedilir.</p>
         <div class="tablo-scroll">
           <table id="terfiTablo" class="tablo">
-            <thead><tr><th>Sicil</th><th>Ad soyad</th><th>Mevcut kademe</th><th>Yeni kademe</th><th>Terfi tarihi</th><th></th></tr></thead>
+            <thead><tr><th>Sicil</th><th>Ad soyad</th><th>İl</th><th>Aday tarihi</th><th>İl tarihi</th><th>Ulusal tarihi</th><th>Uluslararası tarihi</th><th>Yeni kademe</th><th>Terfi tarihi</th><th></th></tr></thead>
             <tbody id="terfiTbody"></tbody>
           </table>
+        </div>
+
+        <div class="detay-blok" id="terfiAktarimBlok" hidden>
+          <h3>Toplu kademe/terfi tarihi aktarımı (yalnızca yönetici)</h3>
+          <p class="muted">
+            İlk satır başlık olmalı: <code>sicil_no</code> zorunlu; <code>kademe, tarih_aday, tarih_il, tarih_ulusal, tarih_uluslararasi</code>
+            sütunlarından doldurduklarınız <strong>doğrudan</strong> (3 MHK onayı beklenmeden) uygulanır. Boş bırakılan sütunlar değiştirilmez.
+          </p>
+          <div class="aktarim-satir">
+            <button id="terfiSablonBtn" type="button" class="btn btn-ghost btn-mini">Şablon indir</button>
+            <button id="terfiDisaAktarBtn" type="button" class="btn btn-secondary btn-mini">Mevcut verileri dışa aktar</button>
+          </div>
+          <div class="aktarim-satir">
+            <input id="terfiIceAktarDosya" type="file" accept=".xlsx,.xls,.csv">
+            <button id="terfiIceAktarBtn" type="button" class="btn btn-primary btn-mini">İçe aktar (doğrudan uygula)</button>
+          </div>
+          <div id="terfiAktarimDurum" class="muted"></div>
         </div>
       </div>
     </div>

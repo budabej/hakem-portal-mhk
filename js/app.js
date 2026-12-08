@@ -19,6 +19,7 @@ const KADEMELER = ["ADAY", "İL", "ULUSAL", "ULUSLARARASI"];
 const SEKMELER = ["liste", "aday", "terfi", "yarisma", "onay", "istatistik", "aktarim", "kademeListesi", "sifreTalep"];
 
 let tumHakemler = [];
+let girisRolu = null;
 let seciliHakem = null;
 let tumYarismalar = [];
 let seciliGorevliler = new Set();
@@ -51,6 +52,9 @@ async function mhkMi() {
     ekranGoster("giris");
     return;
   }
+  girisRolu = rol;
+  const terfiAktarimBlok = el("terfiAktarimBlok");
+  if (terfiAktarimBlok) terfiAktarimBlok.hidden = (rol !== "admin");
   ekranGoster("panel");
   await listeYukle();
   await yarismalarYukle();
@@ -245,6 +249,10 @@ function terfiSatiriUret(h) {
       <td>${h.sicil_no}</td>
       <td>${kacir(h.ad_soyad)}</td>
       <td>${kacir(h.il || "—")}</td>
+      <td>${kacir(h.tarih_aday || "—")}</td>
+      <td>${kacir(h.tarih_il || "—")}</td>
+      <td>${kacir(h.tarih_ulusal || "—")}</td>
+      <td>${kacir(h.tarih_uluslararasi || "—")}</td>
       <td><select class="terfi-kademe-sel">${kademeSecim}</select></td>
       <td><input type="date" class="terfi-tarih-input" value="${bugununTarihi()}"></td>
       <td><button type="button" class="btn btn-secondary btn-mini terfi-talep-btn" data-id="${h.id}">Talep oluştur</button></td>
@@ -256,13 +264,13 @@ function adayTablosuCiz() {
   const adaylar = tumHakemler.filter((h) => h.kademe === "ADAY");
   el("adayTbody").innerHTML = adaylar.length
     ? adaylar.map(terfiSatiriUret).join("")
-    : `<tr><td colspan="6" class="muted">Aday hakem yok.</td></tr>`;
+    : `<tr><td colspan="10" class="muted">Aday hakem yok.</td></tr>`;
 }
 
 function terfiTablosuCiz() {
   el("terfiTbody").innerHTML = tumHakemler.length
     ? tumHakemler.map(terfiSatiriUret).join("")
-    : `<tr><td colspan="6" class="muted">Kayıt yok.</td></tr>`;
+    : `<tr><td colspan="10" class="muted">Kayıt yok.</td></tr>`;
 }
 
 async function terfiTalepOlustur(hakemId, tr) {
@@ -1021,6 +1029,83 @@ el("hakemIceAktarBtn").addEventListener("click", async () => {
     ${hataMesajlari.length ? "<br>" + hataMesajlari.slice(0, 10).map(kacir).join("<br>") : ""}
   `;
   el("hakemIceAktarDosya").value = "";
+  filtreliListeyiCiz();
+});
+
+// ---- TERFİ YÖNETİMİ: toplu kademe/tarih aktarımı (yalnızca admin) ----
+
+const TERFI_TARIH_ALANLARI = ["tarih_aday", "tarih_il", "tarih_ulusal", "tarih_uluslararasi"];
+
+el("terfiSablonBtn").addEventListener("click", () => {
+  const ornekSicil = tumHakemler[0]?.sicil_no || 1000;
+  satirlariIndir([{
+    sicil_no: ornekSicil, ad_soyad: "(bilgi amaçlı, aktarımda kullanılmaz)", kademe: "ULUSAL",
+    tarih_aday: "2020-01-15", tarih_il: "2021-06-01", tarih_ulusal: "2023-03-10", tarih_uluslararasi: "",
+  }], "terfi_kademe_tarihleri_sablon.xlsx");
+});
+
+el("terfiDisaAktarBtn").addEventListener("click", () => {
+  const satirlar = tumHakemler.map((h) => ({
+    sicil_no: h.sicil_no, ad_soyad: h.ad_soyad, kademe: h.kademe,
+    tarih_aday: h.tarih_aday, tarih_il: h.tarih_il, tarih_ulusal: h.tarih_ulusal, tarih_uluslararasi: h.tarih_uluslararasi,
+  }));
+  satirlariIndir(satirlar, "terfi_kademe_tarihleri.xlsx");
+});
+
+el("terfiIceAktarBtn").addEventListener("click", async () => {
+  if (girisRolu !== "admin") { alert("Bu işlemi yalnızca yönetici hesabı yapabilir."); return; }
+  const dosya = el("terfiIceAktarDosya").files[0];
+  if (!dosya) { alert("Önce bir dosya seçin."); return; }
+  const durum = el("terfiAktarimDurum");
+  durum.textContent = "Okunuyor…";
+
+  let satirlar;
+  try { satirlar = await dosyadanSatirlarOku(dosya); }
+  catch (err) { durum.textContent = "Dosya okunamadı: " + err.message; return; }
+
+  durum.textContent = "İşleniyor…";
+  let guncellenen = 0, degisiklikYok = 0, eslesmeyen = 0, hatali = 0;
+  const hataMesajlari = [];
+
+  for (const satir of satirlar) {
+    const sicilNo = parseInt(satir.sicil_no, 10);
+    const hakem = tumHakemler.find((h) => h.sicil_no === sicilNo);
+    if (!hakem) { eslesmeyen++; continue; }
+
+    const guncelleme = {};
+
+    if (satir.kademe !== undefined && satir.kademe !== null && String(satir.kademe).trim() !== "") {
+      const yeniKademe = String(satir.kademe).trim().toUpperCase();
+      if (!KADEMELER.includes(yeniKademe)) {
+        hatali++; hataMesajlari.push(`Sicil ${sicilNo}: geçersiz kademe "${satir.kademe}"`); continue;
+      }
+      if (yeniKademe !== hakem.kademe) guncelleme.kademe = yeniKademe;
+    }
+
+    for (const alan of TERFI_TARIH_ALANLARI) {
+      let tarih = satir[alan];
+      if (tarih === undefined || tarih === null || tarih === "") continue;
+      if (tarih instanceof Date) tarih = tarih.toISOString().slice(0, 10);
+      else tarih = String(tarih).trim();
+      if (tarih !== (hakem[alan] || null)) guncelleme[alan] = tarih;
+    }
+
+    if (Object.keys(guncelleme).length === 0) { degisiklikYok++; continue; }
+
+    const { error } = await sb.from("hakemler").update(guncelleme).eq("id", hakem.id);
+    if (error) { hatali++; hataMesajlari.push(`Sicil ${sicilNo}: ${error.message}`); continue; }
+    Object.assign(hakem, guncelleme);
+    guncellenen++;
+  }
+
+  durum.innerHTML = `
+    ${guncellenen} hakem güncellendi, ${degisiklikYok} hakemde değişiklik yoktu,
+    ${eslesmeyen} sicil no eşleşmedi, ${hatali} hata.
+    ${hataMesajlari.length ? "<br>" + hataMesajlari.slice(0, 10).map(kacir).join("<br>") : ""}
+  `;
+  el("terfiIceAktarDosya").value = "";
+  adayTablosuCiz();
+  terfiTablosuCiz();
   filtreliListeyiCiz();
 });
 
